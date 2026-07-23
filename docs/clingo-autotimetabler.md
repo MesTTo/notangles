@@ -33,7 +33,10 @@ asprin is also excluded from the runtime. It offers useful qualitative
 preference relations, but version 3.1.0 fails against the selected Clingo 5.8
 Python API. The unreleased 3.1.2 beta branch passes its bundled subset example,
 but depending on an unreleased source revision is unnecessary here. The same
-preference order is expressed with standard Clingo weak constraints.
+preference order is expressed with standard Clingo weak constraints. xclingo
+explains derivation trees in annotated ASP programs. The service instead
+exposes the preference-violation atoms that users need to compare timetable
+options.
 
 ## Acceptance matrix
 
@@ -42,6 +45,8 @@ preference order is expressed with standard Clingo weak constraints.
 | Existing clients remain compatible | The primary result keeps the existing `times` and `optimal` fields and time encoding. |
 | Every returned timetable is valid | Property tests prove exactly one alternative per activity, grouped meetings stay together, and no meetings overlap after applying the requested gap. |
 | Preferences are deliberate | The ASP encoding assigns named priority levels instead of relying on an undocumented flat Boolean sum. |
+| Compromises are explainable | Every violated preference is returned with a stable code, priority, count, and plain message. |
+| Users get meaningful choice | The solver returns up to three distinct optimal timetables in deterministic order. |
 | The replacement is measured | Differential tests compare both solvers over fixed regressions and generated requests. Benchmarks record solve time, memory, and image dependency size. |
 | Operations stay simple | The Python gRPC service remains the deployment boundary and uses the supported `clingo` Python package. |
 
@@ -56,8 +61,16 @@ cannot be traded for any number of lower-priority improvements.
 
 Class clashes and the requested gap remain hard constraints.
 
-The response reports whether every preference was satisfied. A valid timetable
-is not discarded merely because a preference cannot be met.
+The response reports whether every preference was satisfied. It also reports
+the violations when the best valid timetable requires a compromise. A valid
+timetable is not discarded merely because a preference cannot be met.
+
+## Alternatives
+
+Clingo's `optN` mode proves the optimum and enumerates optimal answer sets. The
+service deduplicates them by their primary time codes, sorts them
+deterministically, and returns at most three. Returning only equally optimal
+alternatives keeps the preference explanation valid for every choice.
 
 ## Sources
 
@@ -65,4 +78,5 @@ is not discarded merely because a preference cannot be met.
 - [Clingo 5.8 Python API](https://potassco.org/clingo/python-api/5.8/)
 - [Telingo repository and temporal semantics](https://github.com/potassco/telingo)
 - [asprin preference framework](https://github.com/potassco/asprin)
+- [xclingo explanation tool](https://github.com/bramucas/xclingo2)
 - [ASP-Timetable example](https://github.com/Adamouization/ASP-Timetable)

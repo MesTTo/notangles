@@ -12,13 +12,13 @@ import clingo_solver
 
 class AutoTimetablerServicer(autotimetabler_pb2_grpc.AutoTimetablerServicer):
     def FindBestTimetable(self, request, context):
-        """Finds the best timetable.
+        """Finds the best timetable alternatives.
 
         Args:
             request (request): grpc request message
 
         Returns:
-            AutoTimetableResponse: The best result using the existing wire format.
+            AutoTimetableResponse: The primary result and equal-rank alternatives.
         """
         logging.info("Finding a timetable!")
         try:
@@ -28,12 +28,34 @@ class AutoTimetablerServicer(autotimetabler_pb2_grpc.AutoTimetablerServicer):
 
         primary = result.primary
         if primary is None:
-            return autotimetabler_pb2.AutoTimetableResponse()
+            return autotimetabler_pb2.AutoTimetableResponse(engine="clingo")
 
-        logging.info("Found an optimal timetable")
+        alternatives = [
+            autotimetabler_pb2.TimetableSolution(
+                times=solution.times,
+                optimal=solution.optimal,
+                violations=[
+                    autotimetabler_pb2.PreferenceViolation(
+                        code=violation.code,
+                        priority=violation.priority,
+                        count=violation.count,
+                        message=violation.message,
+                    )
+                    for violation in solution.violations
+                ],
+                cost=solution.cost,
+                options=solution.options,
+            )
+            for solution in result.solutions
+        ]
+        logging.info("Found %d optimal timetable alternatives", len(alternatives))
         return autotimetabler_pb2.AutoTimetableResponse(
             times=primary.times,
             optimal=primary.optimal,
+            alternatives=alternatives,
+            violations=alternatives[0].violations,
+            cost=primary.cost,
+            engine="clingo",
         )
 
 

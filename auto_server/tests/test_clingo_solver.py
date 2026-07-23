@@ -221,7 +221,7 @@ class ClingoSolverTests(unittest.TestCase):
 
 
 class AutoTimetablerServiceTests(unittest.TestCase):
-    def test_grpc_response_preserves_legacy_fields(self):
+    def test_grpc_response_preserves_legacy_fields_and_adds_violations(self):
         grpc_request = autotimetabler_pb2.TimetableConstraints(
             start=9,
             end=17,
@@ -237,8 +237,19 @@ class AutoTimetablerServiceTests(unittest.TestCase):
 
         response = AutoTimetablerServicer().FindBestTimetable(grpc_request, None)
 
+        self.assertEqual(response.engine, "clingo")
         self.assertEqual(list(response.times), [216])
         self.assertFalse(response.optimal)
+        self.assertEqual(len(response.alternatives), 1)
+        self.assertEqual(list(response.alternatives[0].options), [0])
+        self.assertEqual(
+            [violation.code for violation in response.violations],
+            [
+                "outside_selected_days",
+                "before_earliest_start",
+                "after_latest_end",
+            ],
+        )
 
     def test_grpc_response_reports_no_solution(self):
         grpc_request = autotimetabler_pb2.TimetableConstraints(
@@ -257,8 +268,9 @@ class AutoTimetablerServiceTests(unittest.TestCase):
 
         response = AutoTimetablerServicer().FindBestTimetable(grpc_request, None)
 
+        self.assertEqual(response.engine, "clingo")
         self.assertEqual(list(response.times), [])
-        self.assertFalse(response.optimal)
+        self.assertEqual(list(response.alternatives), [])
 
     def test_grpc_response_rejects_invalid_constraints(self):
         grpc_request = autotimetabler_pb2.TimetableConstraints(

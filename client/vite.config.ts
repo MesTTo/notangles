@@ -14,5 +14,6 @@ export default defineConfig({
     environment: 'jsdom',
     css: true,
     reporters: 'verbose',
+    setupFiles: './src/test/setup.ts',
   },
 });

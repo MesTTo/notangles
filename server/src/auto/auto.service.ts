@@ -1,7 +1,11 @@
 import { Body, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 
 import * as grpc from '@grpc/grpc-js';
-import { TimetableConstraints } from '../proto/autotimetabler_pb';
+import {
+  PreferenceViolation,
+  TimetableConstraints,
+  TimetableSolution,
+} from '../proto/autotimetabler_pb';
 import { AutoTimetablerClient } from '../proto/autotimetabler_grpc_pb';
 import { autoDTO } from './dto/auto.dto';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +24,21 @@ export class AutoService {
 interface getAutoParameter {
   (data: autoDTO, grpc_client_conn: string): Promise<string>;
 }
+
+const serializeViolation = (violation: PreferenceViolation) => ({
+  code: violation.getCode(),
+  priority: violation.getPriority(),
+  count: violation.getCount(),
+  message: violation.getMessage(),
+});
+
+const serializeSolution = (solution: TimetableSolution) => ({
+  times: solution.getTimesList(),
+  optimal: solution.getOptimal(),
+  violations: solution.getViolationsList().map(serializeViolation),
+  cost: solution.getCostList(),
+  options: solution.getOptionsList(),
+});
 
 export const getAuto: getAutoParameter = async (
   data: autoDTO,
@@ -47,6 +66,7 @@ export const getAuto: getAutoParameter = async (
   });
   return new Promise<string>((resolve, reject) => {
     client.findBestTimetable(constraints, (err, response) => {
+      client.close();
       if (err) {
         console.error('error was found: ' + err);
         reject(
@@ -56,10 +76,17 @@ export const getAuto: getAutoParameter = async (
           ),
         );
       } else {
+        const alternatives = response
+          .getAlternativesList()
+          .map(serializeSolution);
         resolve(
           JSON.stringify({
             given: response.getTimesList(),
             optimal: response.getOptimal(),
+            alternatives,
+            violations: response.getViolationsList().map(serializeViolation),
+            cost: response.getCostList(),
+            engine: response.getEngine(),
           }),
         );
       }

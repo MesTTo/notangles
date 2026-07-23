@@ -1,98 +1,48 @@
-// package:
+// GENERATED CODE -- DO NOT EDIT!
+
+// package: autotimetabler
 // file: autotimetabler.proto
 
-/* tslint:disable */
-/* eslint-disable */
-
-import * as grpc from '@grpc/grpc-js';
 import * as autotimetabler_pb from './autotimetabler_pb';
+import * as grpc from '@grpc/grpc-js';
 
 interface IAutoTimetablerService
   extends grpc.ServiceDefinition<grpc.UntypedServiceImplementation> {
-  findBestTimetable: IAutoTimetablerService_IFindBestTimetable;
-}
-
-interface IAutoTimetablerService_IFindBestTimetable
-  extends grpc.MethodDefinition<
+  findBestTimetable: grpc.MethodDefinition<
     autotimetabler_pb.TimetableConstraints,
     autotimetabler_pb.AutoTimetableResponse
-  > {
-  path: '/AutoTimetabler/FindBestTimetable';
-  requestStream: false;
-  responseStream: false;
-  requestSerialize: grpc.serialize<autotimetabler_pb.TimetableConstraints>;
-  requestDeserialize: grpc.deserialize<autotimetabler_pb.TimetableConstraints>;
-  responseSerialize: grpc.serialize<autotimetabler_pb.AutoTimetableResponse>;
-  responseDeserialize: grpc.deserialize<autotimetabler_pb.AutoTimetableResponse>;
+  >;
 }
 
 export const AutoTimetablerService: IAutoTimetablerService;
 
-export interface IAutoTimetablerServer {
+export interface IAutoTimetablerServer
+  extends grpc.UntypedServiceImplementation {
   findBestTimetable: grpc.handleUnaryCall<
     autotimetabler_pb.TimetableConstraints,
     autotimetabler_pb.AutoTimetableResponse
   >;
 }
 
-export interface IAutoTimetablerClient {
-  findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
-  ): grpc.ClientUnaryCall;
-  findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    metadata: grpc.Metadata,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
-  ): grpc.ClientUnaryCall;
-  findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    metadata: grpc.Metadata,
-    options: Partial<grpc.CallOptions>,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
-  ): grpc.ClientUnaryCall;
-}
-
-export class AutoTimetablerClient
-  extends grpc.Client
-  implements IAutoTimetablerClient
-{
+export class AutoTimetablerClient extends grpc.Client {
   constructor(
     address: string,
     credentials: grpc.ChannelCredentials,
     options?: object,
   );
-  public findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
+  findBestTimetable(
+    argument: autotimetabler_pb.TimetableConstraints,
+    callback: grpc.requestCallback<autotimetabler_pb.AutoTimetableResponse>,
   ): grpc.ClientUnaryCall;
-  public findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    metadata: grpc.Metadata,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
+  findBestTimetable(
+    argument: autotimetabler_pb.TimetableConstraints,
+    metadataOrOptions: grpc.Metadata | grpc.CallOptions | null,
+    callback: grpc.requestCallback<autotimetabler_pb.AutoTimetableResponse>,
   ): grpc.ClientUnaryCall;
-  public findBestTimetable(
-    request: autotimetabler_pb.TimetableConstraints,
-    metadata: grpc.Metadata,
-    options: Partial<grpc.CallOptions>,
-    callback: (
-      error: grpc.ServiceError | null,
-      response: autotimetabler_pb.AutoTimetableResponse,
-    ) => void,
+  findBestTimetable(
+    argument: autotimetabler_pb.TimetableConstraints,
+    metadata: grpc.Metadata | null,
+    options: grpc.CallOptions | null,
+    callback: grpc.requestCallback<autotimetabler_pb.AutoTimetableResponse>,
   ): grpc.ClientUnaryCall;
 }

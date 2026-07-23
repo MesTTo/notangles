@@ -1,14 +1,15 @@
 #!/bin/bash
 
-PROTO_DEST=./src/proto
+set -eu
 
-FINAL_TS=$PROTO_DEST/autotimetabler_grpc_pb.d.ts
-FINAL_JS=$PROTO_DEST/autotimetabler_grpc_pb.js
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$script_dir"
 
-npx grpc_tools_node_protoc --js_out=import_style=commonjs,binary:./src/proto --grpc_out=./src/proto -I ./ ./autotimetabler.proto
-npx grpc_tools_node_protoc --plugin=protoc-gen-ts=./node_modules/.bin/protoc-gen-ts --ts_out=./src/proto -I ./ ./autotimetabler.proto
+cp ./autotimetabler.proto ./src/proto/autotimetabler.proto
+cp ./autotimetabler.proto ../auto_server/autotimetabler.proto
 
-sed -i -r 's/(import.*")grpc/\1@grpc\/grpc-js/' $FINAL_TS       # replaces grpc import with @grpc/grpc-js
-sed -i -r 's/(require.*'')grpc/\1@grpc\/grpc-js/' $FINAL_JS     # replaces grpc import with @grpc/grpc-js
+npx grpc_tools_node_protoc --js_out=import_style=commonjs,binary:./src/proto --grpc_out=grpc_js:./src/proto -I ./ ./autotimetabler.proto
+npx grpc_tools_node_protoc --plugin=protoc-gen-ts=./node_modules/.bin/protoc-gen-ts --ts_out=service=grpc-node,mode=grpc-js:./src/proto -I ./ ./autotimetabler.proto
+npx prettier --write ./src/proto/*.d.ts
 
 python3 -m grpc_tools.protoc -I./ --python_out=../auto_server --grpc_python_out=../auto_server ./autotimetabler.proto

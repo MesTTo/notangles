@@ -175,6 +175,39 @@ export interface PeriodInfo {
   durations: number[];
 }
 
+export interface PreferenceViolation {
+  code: string;
+  priority: number;
+  count: number;
+  message: string;
+}
+
+export interface AutoTimetableSolution {
+  times: number[];
+  optimal: boolean;
+  violations: PreferenceViolation[];
+  cost: number[];
+  options: number[];
+}
+
+export interface AutoTimetableResponse {
+  given: number[];
+  optimal: boolean;
+  alternatives: AutoTimetableSolution[];
+  violations: PreferenceViolation[];
+  cost: number[];
+  engine: string;
+}
+
+export interface AutoTimetableRequest {
+  start: number;
+  end: number;
+  days: string;
+  gap: number;
+  maxdays: number;
+  periodInfoList: PeriodInfo[];
+}
+
 export interface DuplicateClassData {
   // Other classes of the same course running at the same time
   duplicateClasses: ClassData[];
