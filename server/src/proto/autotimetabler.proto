@@ -40,6 +40,30 @@ message TimetableSolution {
     repeated int32 options = 5;
 }
 
+message ExplainChoiceRequest {
+    TimetableConstraints constraints = 1;
+    int32 activity = 2;
+    int32 option = 3;
+}
+
+message PreferenceDelta {
+    string code = 1;
+    int32 priority = 2;
+    int32 before = 3;
+    int32 after = 4;
+    string message = 5;
+}
+
+message ChoiceExplanation {
+    string status = 1;
+    TimetableSolution reference = 2;
+    TimetableSolution forced = 3;
+    repeated PreferenceDelta deltas = 4;
+    repeated int32 conflictingActivities = 5;
+    string summary = 6;
+}
+
 service AutoTimetabler {
     rpc FindBestTimetable (TimetableConstraints) returns (AutoTimetableResponse);
+    rpc ExplainChoice (ExplainChoiceRequest) returns (ChoiceExplanation);
 }

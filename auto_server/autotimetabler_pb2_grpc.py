@@ -44,12 +44,23 @@ class AutoTimetablerStub(object):
                 request_serializer=autotimetabler__pb2.TimetableConstraints.SerializeToString,
                 response_deserializer=autotimetabler__pb2.AutoTimetableResponse.FromString,
                 _registered_method=True)
+        self.ExplainChoice = channel.unary_unary(
+                '/autotimetabler.AutoTimetabler/ExplainChoice',
+                request_serializer=autotimetabler__pb2.ExplainChoiceRequest.SerializeToString,
+                response_deserializer=autotimetabler__pb2.ChoiceExplanation.FromString,
+                _registered_method=True)
 
 
 class AutoTimetablerServicer(object):
     """Missing associated documentation comment in .proto file."""
 
     def FindBestTimetable(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ExplainChoice(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -62,6 +73,11 @@ def add_AutoTimetablerServicer_to_server(servicer, server):
                     servicer.FindBestTimetable,
                     request_deserializer=autotimetabler__pb2.TimetableConstraints.FromString,
                     response_serializer=autotimetabler__pb2.AutoTimetableResponse.SerializeToString,
+            ),
+            'ExplainChoice': grpc.unary_unary_rpc_method_handler(
+                    servicer.ExplainChoice,
+                    request_deserializer=autotimetabler__pb2.ExplainChoiceRequest.FromString,
+                    response_serializer=autotimetabler__pb2.ChoiceExplanation.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -91,6 +107,33 @@ class AutoTimetabler(object):
             '/autotimetabler.AutoTimetabler/FindBestTimetable',
             autotimetabler__pb2.TimetableConstraints.SerializeToString,
             autotimetabler__pb2.AutoTimetableResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ExplainChoice(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/autotimetabler.AutoTimetabler/ExplainChoice',
+            autotimetabler__pb2.ExplainChoiceRequest.SerializeToString,
+            autotimetabler__pb2.ChoiceExplanation.FromString,
             options,
             channel_credentials,
             insecure,

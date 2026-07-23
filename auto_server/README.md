@@ -33,6 +33,7 @@ The Notangles autotimetabler uses:
 
 - The autotimetabler uses Clingo to choose clash-free classes and rank the choices against the user's preferences.
 - It returns up to three equally ranked choices and identifies the preferences each choice does not satisfy.
+- It can force a requested class on demand and explain whether that class is equally ranked, worse for a named preference, or impossible with a subset-minimal activity conflict.
 - It then returns this result to the Notangles server using gRPC (Remote Procedure Calls)
 
 ## Testing

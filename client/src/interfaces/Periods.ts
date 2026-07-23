@@ -208,6 +208,30 @@ export interface AutoTimetableRequest {
   periodInfoList: PeriodInfo[];
 }
 
+export interface PreferenceDelta {
+  code: string;
+  priority: number;
+  before: number;
+  after: number;
+  message: string;
+}
+
+export type ChoiceExplanationStatus = 'selected' | 'equally_optimal' | 'worse' | 'infeasible';
+
+export interface ChoiceExplanation {
+  status: ChoiceExplanationStatus;
+  reference: AutoTimetableSolution;
+  forced: AutoTimetableSolution | null;
+  deltas: PreferenceDelta[];
+  conflictingActivities: number[];
+  summary: string;
+}
+
+export interface ExplainChoiceRequest extends AutoTimetableRequest {
+  activity: number;
+  option: number;
+}
+
 export interface DuplicateClassData {
   // Other classes of the same course running at the same time
   duplicateClasses: ClassData[];

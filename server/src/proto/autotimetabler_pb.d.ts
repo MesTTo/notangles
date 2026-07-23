@@ -264,3 +264,150 @@ export namespace TimetableSolution {
     optionsList: Array<number>;
   };
 }
+
+export class ExplainChoiceRequest extends jspb.Message {
+  hasConstraints(): boolean;
+  clearConstraints(): void;
+  getConstraints(): TimetableConstraints | undefined;
+  setConstraints(value?: TimetableConstraints): void;
+
+  getActivity(): number;
+  setActivity(value: number): void;
+
+  getOption(): number;
+  setOption(value: number): void;
+
+  serializeBinary(): Uint8Array;
+  toObject(includeInstance?: boolean): ExplainChoiceRequest.AsObject;
+  static toObject(
+    includeInstance: boolean,
+    msg: ExplainChoiceRequest,
+  ): ExplainChoiceRequest.AsObject;
+  static extensions: { [key: number]: jspb.ExtensionFieldInfo<jspb.Message> };
+  static extensionsBinary: {
+    [key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>;
+  };
+  static serializeBinaryToWriter(
+    message: ExplainChoiceRequest,
+    writer: jspb.BinaryWriter,
+  ): void;
+  static deserializeBinary(bytes: Uint8Array): ExplainChoiceRequest;
+  static deserializeBinaryFromReader(
+    message: ExplainChoiceRequest,
+    reader: jspb.BinaryReader,
+  ): ExplainChoiceRequest;
+}
+
+export namespace ExplainChoiceRequest {
+  export type AsObject = {
+    constraints?: TimetableConstraints.AsObject;
+    activity: number;
+    option: number;
+  };
+}
+
+export class PreferenceDelta extends jspb.Message {
+  getCode(): string;
+  setCode(value: string): void;
+
+  getPriority(): number;
+  setPriority(value: number): void;
+
+  getBefore(): number;
+  setBefore(value: number): void;
+
+  getAfter(): number;
+  setAfter(value: number): void;
+
+  getMessage(): string;
+  setMessage(value: string): void;
+
+  serializeBinary(): Uint8Array;
+  toObject(includeInstance?: boolean): PreferenceDelta.AsObject;
+  static toObject(
+    includeInstance: boolean,
+    msg: PreferenceDelta,
+  ): PreferenceDelta.AsObject;
+  static extensions: { [key: number]: jspb.ExtensionFieldInfo<jspb.Message> };
+  static extensionsBinary: {
+    [key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>;
+  };
+  static serializeBinaryToWriter(
+    message: PreferenceDelta,
+    writer: jspb.BinaryWriter,
+  ): void;
+  static deserializeBinary(bytes: Uint8Array): PreferenceDelta;
+  static deserializeBinaryFromReader(
+    message: PreferenceDelta,
+    reader: jspb.BinaryReader,
+  ): PreferenceDelta;
+}
+
+export namespace PreferenceDelta {
+  export type AsObject = {
+    code: string;
+    priority: number;
+    before: number;
+    after: number;
+    message: string;
+  };
+}
+
+export class ChoiceExplanation extends jspb.Message {
+  getStatus(): string;
+  setStatus(value: string): void;
+
+  hasReference(): boolean;
+  clearReference(): void;
+  getReference(): TimetableSolution | undefined;
+  setReference(value?: TimetableSolution): void;
+
+  hasForced(): boolean;
+  clearForced(): void;
+  getForced(): TimetableSolution | undefined;
+  setForced(value?: TimetableSolution): void;
+
+  clearDeltasList(): void;
+  getDeltasList(): Array<PreferenceDelta>;
+  setDeltasList(value: Array<PreferenceDelta>): void;
+  addDeltas(value?: PreferenceDelta, index?: number): PreferenceDelta;
+
+  clearConflictingactivitiesList(): void;
+  getConflictingactivitiesList(): Array<number>;
+  setConflictingactivitiesList(value: Array<number>): void;
+  addConflictingactivities(value: number, index?: number): number;
+
+  getSummary(): string;
+  setSummary(value: string): void;
+
+  serializeBinary(): Uint8Array;
+  toObject(includeInstance?: boolean): ChoiceExplanation.AsObject;
+  static toObject(
+    includeInstance: boolean,
+    msg: ChoiceExplanation,
+  ): ChoiceExplanation.AsObject;
+  static extensions: { [key: number]: jspb.ExtensionFieldInfo<jspb.Message> };
+  static extensionsBinary: {
+    [key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>;
+  };
+  static serializeBinaryToWriter(
+    message: ChoiceExplanation,
+    writer: jspb.BinaryWriter,
+  ): void;
+  static deserializeBinary(bytes: Uint8Array): ChoiceExplanation;
+  static deserializeBinaryFromReader(
+    message: ChoiceExplanation,
+    reader: jspb.BinaryReader,
+  ): ChoiceExplanation;
+}
+
+export namespace ChoiceExplanation {
+  export type AsObject = {
+    status: string;
+    reference?: TimetableSolution.AsObject;
+    forced?: TimetableSolution.AsObject;
+    deltasList: Array<PreferenceDelta.AsObject>;
+    conflictingactivitiesList: Array<number>;
+    summary: string;
+  };
+}

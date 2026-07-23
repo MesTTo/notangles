@@ -10,6 +10,24 @@ import clingo_solver
 # the command to compile proto file --> python -m grpc_tools.protoc -I./ --python_out=. --grpc_python_out=. ./autotimetabler.proto
 
 
+def _solution_message(solution):
+    return autotimetabler_pb2.TimetableSolution(
+        times=solution.times,
+        optimal=solution.optimal,
+        violations=[
+            autotimetabler_pb2.PreferenceViolation(
+                code=violation.code,
+                priority=violation.priority,
+                count=violation.count,
+                message=violation.message,
+            )
+            for violation in solution.violations
+        ],
+        cost=solution.cost,
+        options=solution.options,
+    )
+
+
 class AutoTimetablerServicer(autotimetabler_pb2_grpc.AutoTimetablerServicer):
     def FindBestTimetable(self, request, context):
         """Finds the best timetable alternatives.
@@ -30,24 +48,7 @@ class AutoTimetablerServicer(autotimetabler_pb2_grpc.AutoTimetablerServicer):
         if primary is None:
             return autotimetabler_pb2.AutoTimetableResponse(engine="clingo")
 
-        alternatives = [
-            autotimetabler_pb2.TimetableSolution(
-                times=solution.times,
-                optimal=solution.optimal,
-                violations=[
-                    autotimetabler_pb2.PreferenceViolation(
-                        code=violation.code,
-                        priority=violation.priority,
-                        count=violation.count,
-                        message=violation.message,
-                    )
-                    for violation in solution.violations
-                ],
-                cost=solution.cost,
-                options=solution.options,
-            )
-            for solution in result.solutions
-        ]
+        alternatives = [_solution_message(solution) for solution in result.solutions]
         logging.info("Found %d optimal timetable alternatives", len(alternatives))
         return autotimetabler_pb2.AutoTimetableResponse(
             times=primary.times,
@@ -57,6 +58,40 @@ class AutoTimetablerServicer(autotimetabler_pb2_grpc.AutoTimetablerServicer):
             cost=primary.cost,
             engine="clingo",
         )
+
+    def ExplainChoice(self, request, context):
+        """Explains why a requested class differs from the best timetable."""
+        logging.info(
+            "Explaining activity %d option %d", request.activity, request.option
+        )
+        try:
+            explanation = clingo_solver.explain_choice(
+                request.constraints,
+                request.activity,
+                request.option,
+            )
+        except ValueError as error:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
+
+        response = autotimetabler_pb2.ChoiceExplanation(
+            status=explanation.status,
+            reference=_solution_message(explanation.reference),
+            deltas=[
+                autotimetabler_pb2.PreferenceDelta(
+                    code=delta.code,
+                    priority=delta.priority,
+                    before=delta.before,
+                    after=delta.after,
+                    message=delta.message,
+                )
+                for delta in explanation.deltas
+            ],
+            conflictingActivities=explanation.conflicting_activities,
+            summary=explanation.summary,
+        )
+        if explanation.forced is not None:
+            response.forced.CopyFrom(_solution_message(explanation.forced))
+        return response
 
 
 def serve():

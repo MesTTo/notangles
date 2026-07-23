@@ -5,11 +5,11 @@ import unittest
 from dataclasses import dataclass
 
 import grpc
-from hypothesis import given, settings, strategies as st
+from hypothesis import assume, given, settings, strategies as st
 
 import auto
 import autotimetabler_pb2
-from clingo_solver import normalise_request, solve
+from clingo_solver import _is_feasible, explain_choice, normalise_request, solve
 from server import AutoTimetablerServicer
 
 
@@ -219,9 +219,91 @@ class ClingoSolverTests(unittest.TestCase):
 
         self.assertEqual(first, second)
 
+    def test_explains_the_selected_class(self):
+        value = request([single((1, 9), (2, 9)), single((1, 11))])
+        reference = solve(value, max_solutions=1).primary
+
+        explanation = explain_choice(value, 0, reference.options[0])
+
+        self.assertEqual(explanation.status, "selected")
+        self.assertEqual(explanation.reference, explanation.forced)
+        self.assertEqual(explanation.deltas, ())
+
+    def test_explains_an_equally_ranked_class(self):
+        value = request(
+            [single((1, 9), (2, 9)), single((1, 11), (2, 11))],
+            start=0,
+            end=24,
+        )
+        reference = solve(value, max_solutions=1).primary
+        other_option = 1 - reference.options[0]
+
+        explanation = explain_choice(value, 0, other_option)
+
+        self.assertEqual(explanation.status, "equally_optimal")
+        self.assertEqual(explanation.forced.options[0], other_option)
+        self.assertEqual(explanation.forced.cost, explanation.reference.cost)
+
+    def test_explains_a_feasible_but_worse_class(self):
+        value = request(
+            [single((1, 9), (2, 9)), single((1, 11))],
+            days="1",
+            maxdays=1,
+        )
+
+        explanation = explain_choice(value, 0, 1)
+
+        self.assertEqual(explanation.status, "worse")
+        self.assertGreater(explanation.forced.cost, explanation.reference.cost)
+        self.assertEqual(
+            [(delta.code, delta.before, delta.after) for delta in explanation.deltas],
+            [
+                ("outside_selected_days", 0, 1),
+                ("exceeds_maximum_days", 0, 1),
+            ],
+        )
+
+    def test_explains_an_impossible_class_with_a_minimal_conflict(self):
+        value = request(
+            [
+                single((1, 9), (3, 9)),
+                single((1, 9), (2, 9)),
+                single((2, 9)),
+            ],
+            start=0,
+            end=24,
+        )
+
+        explanation = explain_choice(value, 0, 0)
+
+        self.assertEqual(explanation.status, "infeasible")
+        self.assertIsNone(explanation.forced)
+        self.assertEqual(explanation.conflicting_activities, (1, 2))
+
+        problem = normalise_request(value)
+        conflict = (0, *explanation.conflicting_activities)
+        self.assertFalse(_is_feasible(problem, conflict, (0, 0)))
+        for activity in explanation.conflicting_activities:
+            reduced = tuple(item for item in conflict if item != activity)
+            self.assertTrue(_is_feasible(problem, reduced, (0, 0)))
+
+    def test_rejects_an_unknown_class_choice(self):
+        value = request([single((1, 9))])
+
+        with self.assertRaisesRegex(ValueError, "activity"):
+            explain_choice(value, 1, 0)
+        with self.assertRaisesRegex(ValueError, "option"):
+            explain_choice(value, 0, 1)
+
+    def test_rejects_explanation_when_the_original_request_is_infeasible(self):
+        value = request([single((1, 9)), single((1, 9))])
+
+        with self.assertRaisesRegex(ValueError, "no timetable"):
+            explain_choice(value, 0, 0)
+
 
 class AutoTimetablerServiceTests(unittest.TestCase):
-    def test_grpc_response_preserves_legacy_fields_and_adds_violations(self):
+    def test_grpc_response_preserves_legacy_fields_and_adds_explanations(self):
         grpc_request = autotimetabler_pb2.TimetableConstraints(
             start=9,
             end=17,
@@ -292,6 +374,93 @@ class AutoTimetablerServiceTests(unittest.TestCase):
 
         self.assertEqual(context.code, grpc.StatusCode.INVALID_ARGUMENT)
         self.assertIn("daily time window", context.details)
+
+    def test_grpc_explanation_reports_a_worse_class(self):
+        constraints = autotimetabler_pb2.TimetableConstraints(
+            start=9,
+            end=17,
+            days="1",
+            gap=0,
+            maxdays=1,
+        )
+        constraints.periodInfo.add(
+            periodsPerClass=1,
+            periodTimes=[1, 9, 2, 9],
+            durations=[1],
+        )
+        constraints.periodInfo.add(
+            periodsPerClass=1,
+            periodTimes=[1, 11],
+            durations=[1],
+        )
+        grpc_request = autotimetabler_pb2.ExplainChoiceRequest(
+            constraints=constraints,
+            activity=0,
+            option=1,
+        )
+
+        response = AutoTimetablerServicer().ExplainChoice(grpc_request, None)
+
+        self.assertEqual(response.status, "worse")
+        self.assertEqual(list(response.forced.options), [1, 0])
+        self.assertEqual(
+            [delta.code for delta in response.deltas],
+            ["outside_selected_days", "exceeds_maximum_days"],
+        )
+
+    def test_grpc_explanation_reports_conflicting_activities(self):
+        constraints = autotimetabler_pb2.TimetableConstraints(
+            start=0,
+            end=24,
+            days="12345",
+            gap=0,
+            maxdays=5,
+        )
+        for times in ([1, 9, 3, 9], [1, 9, 2, 9], [2, 9]):
+            constraints.periodInfo.add(
+                periodsPerClass=1,
+                periodTimes=times,
+                durations=[1],
+            )
+        grpc_request = autotimetabler_pb2.ExplainChoiceRequest(
+            constraints=constraints,
+            activity=0,
+            option=0,
+        )
+
+        response = AutoTimetablerServicer().ExplainChoice(grpc_request, None)
+
+        self.assertEqual(response.status, "infeasible")
+        self.assertFalse(response.HasField("forced"))
+        self.assertEqual(list(response.conflictingActivities), [1, 2])
+
+    def test_grpc_explanation_rejects_an_unknown_choice(self):
+        constraints = autotimetabler_pb2.TimetableConstraints(
+            start=9,
+            end=17,
+            days="12345",
+            gap=0,
+            maxdays=5,
+        )
+        constraints.periodInfo.add(
+            periodsPerClass=1,
+            periodTimes=[1, 9],
+            durations=[1],
+        )
+        context = AbortContext()
+
+        with self.assertRaises(RpcAbort):
+            AutoTimetablerServicer().ExplainChoice(
+                autotimetabler_pb2.ExplainChoiceRequest(
+                    constraints=constraints,
+                    activity=0,
+                    option=1,
+                ),
+                context,
+            )
+
+        self.assertEqual(context.code, grpc.StatusCode.INVALID_ARGUMENT)
+        self.assertIn("option", context.details)
 
 
 day_and_time = st.tuples(
@@ -413,3 +582,40 @@ class ClingoPropertyTests(unittest.TestCase):
         ortools_cost = int(float(match.group(1)))
         clingo_cost = clingo_result.primary.cost[0] if clingo_result.primary.cost else 0
         self.assertEqual(clingo_cost, ortools_cost)
+
+    @settings(max_examples=40, deadline=None)
+    @given(simple_requests(), st.data())
+    def test_every_choice_explanation_matches_a_direct_solve(
+        self, generated_request, data
+    ):
+        problem = normalise_request(generated_request)
+        assume(solve(generated_request, max_solutions=1).primary is not None)
+        activity = data.draw(
+            st.integers(min_value=0, max_value=len(problem.option_count) - 1)
+        )
+        option = data.draw(
+            st.integers(
+                min_value=0,
+                max_value=problem.option_count[activity] - 1,
+            )
+        )
+
+        explanation = explain_choice(generated_request, activity, option)
+        direct = solve(
+            generated_request,
+            max_solutions=1,
+            forced_choice=(activity, option),
+        )
+
+        self.assertEqual(explanation.forced is not None, direct.primary is not None)
+        if explanation.forced is not None:
+            self.assertEqual(explanation.forced.options[activity], option)
+            self.assertEqual(explanation.forced.cost, direct.primary.cost)
+        else:
+            conflict = (activity, *explanation.conflicting_activities)
+            self.assertFalse(_is_feasible(problem, conflict, (activity, option)))
+            for conflicting_activity in explanation.conflicting_activities:
+                reduced = tuple(
+                    item for item in conflict if item != conflicting_activity
+                )
+                self.assertTrue(_is_feasible(problem, reduced, (activity, option)))

@@ -17,7 +17,8 @@ milliseconds from the OR-Tools-first and Clingo-first passes.
 | Representative medium | 8 activities, 12 options each | 5.774 / 5.754 | 2.347 / 2.321 | 2.47x |
 | Collision dense | 12 activities, 20 options each | 45.284 / 45.719 | 47.204 / 47.652 | 0.96x |
 
-The Clingo measurements use the new hierarchical preference model. A separate
+The Clingo measurements use the new hierarchical preference model and enumerate
+up to three optimal alternatives, matching the service path. A separate
 legacy-mode Clingo run, used to isolate solver behavior from the new preference
 order, recorded medians of 1.213 ms, 2.296 ms, and 29.382 ms.
 
@@ -34,7 +35,7 @@ revision's production requirements:
 | Image | Size |
 | --- | ---: |
 | OR-Tools on upstream `dev` at `229ff95e` | 188,544,049 bytes |
-| Clingo replacement | 69,580,539 bytes |
+| Clingo replacement with contrastive explanations | 69,587,230 bytes |
 
 The Clingo image is 63.1 percent smaller. The old requirements installed
 OR-Tools, NumPy, and pandas. The replacement service installs Clingo, gRPC, and
@@ -50,8 +51,13 @@ separately:
 - 40 generated requests compare hard feasibility.
 - 60 generated requests validate every Clingo result, including grouped
   meetings and the requested gap.
+- 40 generated class choices compare each contrastive explanation with a
+  direct forced-choice solve.
 - A fixed regression proves that a clash in the second meeting of a grouped
   class is rejected. The old period-reduction heuristic omitted that meeting.
+- Fixed explanation tests cover selected, equally ranked, worse feasible, and
+  impossible classes. The impossible case checks that its reported conflict is
+  subset-minimal.
 
 The workloads are deterministic synthetic cases, not production request
 samples. Run the benchmark with:

@@ -11,6 +11,37 @@ MAX_SOLUTIONS = 3
 
 MODEL_PATH = Path(__file__).with_name("timetable.lp")
 
+VIOLATION_DEFINITIONS = (
+    (
+        "disallowed_day",
+        "outside_selected_days",
+        3,
+        "meeting outside the selected weekdays",
+        "meetings outside the selected weekdays",
+    ),
+    (
+        "outside_compact_day",
+        "exceeds_maximum_days",
+        2,
+        "meeting outside the best set of requested campus days",
+        "meetings outside the best set of requested campus days",
+    ),
+    (
+        "before_earliest",
+        "before_earliest_start",
+        1,
+        "day containing a meeting before the preferred start time",
+        "days containing a meeting before the preferred start time",
+    ),
+    (
+        "after_latest",
+        "after_latest_end",
+        1,
+        "day containing a meeting after the preferred end time",
+        "days containing a meeting after the preferred end time",
+    ),
+)
+
 
 @dataclass(frozen=True)
 class Meeting:
@@ -51,6 +82,25 @@ class TimetableResult:
     @property
     def primary(self) -> TimetableSolution | None:
         return self.solutions[0] if self.solutions else None
+
+
+@dataclass(frozen=True)
+class PreferenceDelta:
+    code: str
+    priority: int
+    before: int
+    after: int
+    message: str
+
+
+@dataclass(frozen=True)
+class ChoiceExplanation:
+    status: str
+    reference: TimetableSolution
+    forced: TimetableSolution | None
+    deltas: tuple[PreferenceDelta, ...]
+    conflicting_activities: tuple[int, ...]
+    summary: str
 
 
 @dataclass(frozen=True)
@@ -172,7 +222,14 @@ def normalise_request(request) -> Problem:
     )
 
 
-def _facts(problem: Problem, preference_mode: str) -> str:
+def _facts(
+    problem: Problem,
+    preference_mode: str,
+    activities: Iterable[int] | None = None,
+) -> str:
+    included = (
+        set(range(len(problem.option_count))) if activities is None else set(activities)
+    )
     lines = [
         f"earliest({problem.earliest}).",
         f"latest({problem.latest}).",
@@ -183,6 +240,8 @@ def _facts(problem: Problem, preference_mode: str) -> str:
     ]
     lines.extend(f"allowed_day({day})." for day in problem.allowed_days)
     for activity, count in enumerate(problem.option_count):
+        if activity not in included:
+            continue
         lines.append(f"activity({activity}).")
         lines.extend(f"option({activity},{option})." for option in range(count))
     lines.extend(
@@ -191,6 +250,7 @@ def _facts(problem: Problem, preference_mode: str) -> str:
         f"{meeting.start},{meeting.duration},{meeting.code},{int(meeting.primary)}"
         ")."
         for meeting in problem.meetings
+        if meeting.activity in included
     )
     return "\n".join(lines)
 
@@ -200,34 +260,8 @@ def _count_symbols(symbols: Iterable[clingo.Symbol], name: str) -> int:
 
 
 def _violations(symbols: Sequence[clingo.Symbol]) -> tuple[PreferenceViolation, ...]:
-    definitions = (
-        (
-            "disallowed_day",
-            "outside_selected_days",
-            3,
-            "meeting outside the selected weekdays",
-        ),
-        (
-            "outside_compact_day",
-            "exceeds_maximum_days",
-            2,
-            "meeting outside the best set of requested campus days",
-        ),
-        (
-            "before_earliest",
-            "before_earliest_start",
-            1,
-            "day containing a meeting before the preferred start time",
-        ),
-        (
-            "after_latest",
-            "after_latest_end",
-            1,
-            "day containing a meeting after the preferred end time",
-        ),
-    )
     violations = []
-    for predicate, code, priority, description in definitions:
+    for predicate, code, priority, singular, plural in VIOLATION_DEFINITIONS:
         count = _count_symbols(symbols, predicate)
         if count:
             violations.append(
@@ -235,7 +269,7 @@ def _violations(symbols: Sequence[clingo.Symbol]) -> tuple[PreferenceViolation, 
                     code=code,
                     priority=priority,
                     count=count,
-                    message=f"{count} {description}{'' if count == 1 else 's'}",
+                    message=f"{count} {singular if count == 1 else plural}",
                 )
             )
     return tuple(violations)
@@ -266,20 +300,33 @@ def _decode(
     )
 
 
-def solve(
-    request,
+def _validate_choice(problem: Problem, choice: tuple[int, int]) -> None:
+    activity, option = choice
+    if activity < 0 or activity >= len(problem.option_count):
+        raise ValueError("activity must identify an activity in periodInfo")
+    if option < 0 or option >= problem.option_count[activity]:
+        raise ValueError("option must identify a class alternative for the activity")
+
+
+def _solve_problem(
+    problem: Problem,
     max_solutions: int = MAX_SOLUTIONS,
     preference_mode: str = "hierarchical",
+    forced_choice: tuple[int, int] | None = None,
 ) -> TimetableResult:
     if max_solutions < 1:
         raise ValueError("max_solutions must be at least 1")
     if preference_mode not in {"hierarchical", "legacy"}:
         raise ValueError("preference_mode must be hierarchical or legacy")
+    if forced_choice is not None:
+        _validate_choice(problem, forced_choice)
 
-    problem = normalise_request(request)
     control = clingo.Control(["0", "--opt-mode=optN", "--seed=0"])
     control.load(str(MODEL_PATH))
     control.add("base", [], _facts(problem, preference_mode))
+    if forced_choice is not None:
+        activity, option = forced_choice
+        control.add("base", [], f":- not chosen({activity},{option}).")
     control.ground([("base", [])])
 
     solutions: dict[tuple[int, ...], TimetableSolution] = {}
@@ -298,3 +345,143 @@ def solve(
 
     ordered = tuple(solutions[times] for times in sorted(solutions))
     return TimetableResult(solutions=ordered)
+
+
+def solve(
+    request,
+    max_solutions: int = MAX_SOLUTIONS,
+    preference_mode: str = "hierarchical",
+    forced_choice: tuple[int, int] | None = None,
+) -> TimetableResult:
+    problem = normalise_request(request)
+    return _solve_problem(problem, max_solutions, preference_mode, forced_choice)
+
+
+def _is_feasible(
+    problem: Problem,
+    activities: Iterable[int],
+    forced_choice: tuple[int, int],
+) -> bool:
+    _validate_choice(problem, forced_choice)
+    included = tuple(sorted(set(activities)))
+    if forced_choice[0] not in included:
+        raise ValueError("the forced activity must be enabled")
+
+    control = clingo.Control(["1", "--opt-mode=ignore", "--seed=0"])
+    control.load(str(MODEL_PATH))
+    control.add("base", [], _facts(problem, "hierarchical", included))
+    activity, option = forced_choice
+    control.add("base", [], f":- not chosen({activity},{option}).")
+    control.ground([("base", [])])
+    return bool(control.solve().satisfiable)
+
+
+def _minimal_conflict(
+    problem: Problem,
+    forced_choice: tuple[int, int],
+) -> tuple[int, ...]:
+    forced_activity = forced_choice[0]
+    conflict = list(range(len(problem.option_count)))
+    if _is_feasible(problem, conflict, forced_choice):
+        return ()
+
+    for activity in tuple(conflict):
+        if activity == forced_activity:
+            continue
+        candidate = [item for item in conflict if item != activity]
+        if not _is_feasible(problem, candidate, forced_choice):
+            conflict = candidate
+
+    return tuple(activity for activity in conflict if activity != forced_activity)
+
+
+def _violation_counts(solution: TimetableSolution) -> dict[str, int]:
+    return {violation.code: violation.count for violation in solution.violations}
+
+
+def _preference_deltas(
+    reference: TimetableSolution,
+    forced: TimetableSolution,
+) -> tuple[PreferenceDelta, ...]:
+    definitions = {
+        code: (priority, singular, plural)
+        for _, code, priority, singular, plural in VIOLATION_DEFINITIONS
+    }
+    before = _violation_counts(reference)
+    after = _violation_counts(forced)
+    deltas = []
+    for code, (priority, singular, plural) in sorted(
+        definitions.items(), key=lambda item: (-item[1][0], item[0])
+    ):
+        before_count = before.get(code, 0)
+        after_count = after.get(code, 0)
+        if before_count == after_count:
+            continue
+        change = after_count - before_count
+        direction = "more" if change > 0 else "fewer"
+        description = singular if abs(change) == 1 else plural
+        deltas.append(
+            PreferenceDelta(
+                code=code,
+                priority=priority,
+                before=before_count,
+                after=after_count,
+                message=f"{abs(change)} {direction} {description}",
+            )
+        )
+    return tuple(deltas)
+
+
+def explain_choice(request, activity: int, option: int) -> ChoiceExplanation:
+    problem = normalise_request(request)
+    choice = (activity, option)
+    _validate_choice(problem, choice)
+
+    reference = _solve_problem(problem, max_solutions=1).primary
+    if reference is None:
+        raise ValueError("cannot explain a choice when no timetable is feasible")
+
+    if reference.options[activity] == option:
+        return ChoiceExplanation(
+            status="selected",
+            reference=reference,
+            forced=reference,
+            deltas=(),
+            conflicting_activities=(),
+            summary="This class is selected in the reference timetable.",
+        )
+
+    forced = _solve_problem(problem, max_solutions=1, forced_choice=choice).primary
+    if forced is None:
+        conflicts = _minimal_conflict(problem, choice)
+        return ChoiceExplanation(
+            status="infeasible",
+            reference=reference,
+            forced=None,
+            deltas=(),
+            conflicting_activities=conflicts,
+            summary="No complete clash-free timetable can include this class.",
+        )
+
+    deltas = _preference_deltas(reference, forced)
+    if forced.cost == reference.cost:
+        return ChoiceExplanation(
+            status="equally_optimal",
+            reference=reference,
+            forced=forced,
+            deltas=deltas,
+            conflicting_activities=(),
+            summary="This class has the same preference rank as the reference timetable.",
+        )
+
+    if forced.cost < reference.cost:
+        raise RuntimeError("forced choice improved the global optimum")
+
+    return ChoiceExplanation(
+        status="worse",
+        reference=reference,
+        forced=forced,
+        deltas=deltas,
+        conflicting_activities=(),
+        summary="This class is feasible, but it has a worse preference rank.",
+    )

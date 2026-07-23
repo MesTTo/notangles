@@ -1,6 +1,8 @@
 import { ArrowDropDown, ArrowDropUp, Close, FlashOn, Info } from '@mui/icons-material';
 import {
+  Alert,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,8 +14,10 @@ import {
   Link,
   ListItem,
   ListItemText,
+  MenuItem,
   Popover,
   Slider,
+  TextField,
   Typography,
 } from '@mui/material';
 import { styled } from '@mui/system';
@@ -21,11 +25,18 @@ import { TimePicker } from '@mui/x-date-pickers';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 
 import getAutoTimetable from '../../api/getAutoTimetable';
+import getAutoTimetableExplanation from '../../api/getAutoTimetableExplanation';
 import { unknownErrorMessage, weekdaysShort } from '../../constants/timetable';
 import { AppContext } from '../../context/AppContext';
 import { CourseContext } from '../../context/CourseContext';
 import NetworkError from '../../interfaces/NetworkError';
-import { AutoTimetableRequest, AutoTimetableSolution, ClassData, PeriodInfo } from '../../interfaces/Periods';
+import {
+  AutoTimetableRequest,
+  AutoTimetableSolution,
+  ChoiceExplanation,
+  ClassData,
+  PeriodInfo,
+} from '../../interfaces/Periods';
 import { AutotimetableProps } from '../../interfaces/PropTypes';
 import { StyledButtonText, StyledControlsButton } from '../../styles/ControlStyles';
 import { DropdownButton } from '../../styles/CustomEventStyles';
@@ -96,6 +107,13 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
   const [isOpenInfo, setIsOpenInfo] = useState(false);
   const [isResultsOpen, setIsResultsOpen] = useState(false);
   const [solutions, setSolutions] = useState<AutoTimetableSolution[]>([]);
+  const [lastRequest, setLastRequest] = useState<AutoTimetableRequest | null>(null);
+  const [canExplain, setCanExplain] = useState(false);
+  const [explainActivity, setExplainActivity] = useState(0);
+  const [explainOption, setExplainOption] = useState(0);
+  const [explanation, setExplanation] = useState<ChoiceExplanation | null>(null);
+  const [explanationError, setExplanationError] = useState('');
+  const [isExplaining, setIsExplaining] = useState(false);
 
   // Which element to make the popover stick to
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
@@ -113,6 +131,7 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
     online: [],
   });
   const resultActivities = useRef<ClassData[][]>([]);
+  const resultActivityLabels = useRef<string[]>([]);
   const periodInfoPerMode = useRef<Record<ClassMode, PeriodInfo[]>>({ hybrid: [], 'in person': [], online: [] });
 
   useEffect(() => {
@@ -202,6 +221,46 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
       })
       .join(', ');
 
+  const classLabel = (candidate: ClassData) => {
+    const periods = candidate.periods
+      .map((period) => {
+        const hour = Math.floor(period.time.start);
+        const minutes = period.time.start === hour ? '00' : '30';
+        return `${weekdaysShort[period.time.day - 1]} ${hour.toString()}:${minutes}`;
+      })
+      .join(', ');
+    return `${candidate.courseCode} ${candidate.activity}, ${candidate.section || candidate.classNo}, ${periods}`;
+  };
+
+  const initialiseExplanationChoice = (nextSolutions: AutoTimetableSolution[], activities: ClassData[][]) => {
+    const activity = activities.findIndex((classes) => classes.length > 1);
+    if (activity < 0) return;
+    const selectedOption = nextSolutions[0]?.options[activity];
+    const option = activities[activity].findIndex((_, index) => index !== selectedOption);
+    setExplainActivity(activity);
+    setExplainOption(option < 0 ? 0 : option);
+  };
+
+  const doExplain = async () => {
+    if (!lastRequest) return;
+    setIsExplaining(true);
+    setExplanation(null);
+    setExplanationError('');
+    try {
+      setExplanation(
+        await getAutoTimetableExplanation({
+          ...lastRequest,
+          activity: explainActivity,
+          option: explainOption,
+        }),
+      );
+    } catch {
+      setExplanationError("Couldn't get explanation");
+    } finally {
+      setIsExplaining(false);
+    }
+  };
+
   const doAuto = async () => {
     if (!selectedCourses.length) return;
 
@@ -237,7 +296,19 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
         setAlertMsg('No timetable found');
       } else {
         resultActivities.current = modeActivities;
+        resultActivityLabels.current = [
+          ...modeActivities.map((classes) => {
+            const candidate = classes[0];
+            return `${candidate.courseCode} ${candidate.activity}`;
+          }),
+          ...eventPeriods.map((eventPeriod) => eventPeriod.event.name),
+        ];
         setSolutions(response.alternatives);
+        setLastRequest(timetableData);
+        setCanExplain(response.engine === 'clingo' && response.alternatives[0].options.length >= modeActivities.length);
+        setExplanation(null);
+        setExplanationError('');
+        initialiseExplanationChoice(response.alternatives, modeActivities);
         setIsResultsOpen(true);
       }
     } catch (e) {
@@ -252,6 +323,12 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
 
     setAnchorEl(null);
   };
+
+  const explainableActivityIndexes = resultActivities.current
+    .map((classes, index) => (classes.length > 1 ? index : -1))
+    .filter((index) => index >= 0);
+  const explanationCandidates = resultActivities.current[explainActivity] ?? [];
+  const selectedExplanationOption = solutions[0]?.options[explainActivity];
 
   return (
     <StyledControlsButton>
@@ -343,6 +420,88 @@ const Autotimetabler: React.FC<AutotimetableProps> = (props) => {
                 </Button>
               </React.Fragment>
             ))}
+            {canExplain && explainableActivityIndexes.length > 0 && (
+              <>
+                <Divider sx={{ my: 2 }} />
+                <Typography variant="subtitle1">Why not another class?</Typography>
+                <DialogContentText>
+                  Choose a class to compare it with the best timetable. The solver will re-optimize every other activity
+                  around your choice.
+                </DialogContentText>
+                <TextField
+                  select
+                  fullWidth
+                  margin="dense"
+                  label="Activity"
+                  value={explainActivity}
+                  onChange={(event) => {
+                    const activity = Number(event.target.value);
+                    const selectedOption = solutions[0]?.options[activity];
+                    const option = resultActivities.current[activity].findIndex((_, index) => index !== selectedOption);
+                    setExplainActivity(activity);
+                    setExplainOption(option < 0 ? 0 : option);
+                    setExplanation(null);
+                    setExplanationError('');
+                  }}
+                >
+                  {explainableActivityIndexes.map((activity) => (
+                    <MenuItem key={activity} value={activity}>
+                      {resultActivityLabels.current[activity]}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  fullWidth
+                  margin="dense"
+                  label="Class"
+                  value={explainOption}
+                  onChange={(event) => {
+                    setExplainOption(Number(event.target.value));
+                    setExplanation(null);
+                    setExplanationError('');
+                  }}
+                >
+                  {explanationCandidates.map((candidate, option) => (
+                    <MenuItem key={candidate.id} value={option} disabled={option === selectedExplanationOption}>
+                      {classLabel(candidate)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Button
+                  variant="outlined"
+                  sx={{ my: 1 }}
+                  disabled={isExplaining}
+                  onClick={() => {
+                    void doExplain();
+                  }}
+                >
+                  {isExplaining ? <CircularProgress size={20} /> : 'Explain this class'}
+                </Button>
+                {explanationError && <Alert severity="error">{explanationError}</Alert>}
+                {explanation && (
+                  <Alert severity={explanation.status === 'infeasible' ? 'warning' : 'info'}>
+                    <Typography variant="body2">{explanation.summary}</Typography>
+                    {explanation.conflictingActivities.length > 0 && (
+                      <Typography variant="body2">
+                        Conflicting activities:{' '}
+                        {explanation.conflictingActivities
+                          .map(
+                            (activity) =>
+                              resultActivityLabels.current[activity] ?? `Activity ${(activity + 1).toString()}`,
+                          )
+                          .join(', ')}
+                      </Typography>
+                    )}
+                    {explanation.deltas.map((delta) => (
+                      <Typography key={delta.code} variant="body2">
+                        {delta.message}
+                      </Typography>
+                    ))}
+                  </Alert>
+                )}
+              </>
+            )}
           </DialogContent>
           <DialogActions>
             <Button

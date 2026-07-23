@@ -10,3 +10,8 @@ export class autoDTO {
     durations: Array<number>;
   }[];
 }
+
+export class ExplainChoiceDTO extends autoDTO {
+  activity: number;
+  option: number;
+}

@@ -1,13 +1,17 @@
 import * as grpc from '@grpc/grpc-js';
 
+import { HttpStatus } from '@nestjs/common';
+
 import {
   AutoTimetableResponse,
+  ChoiceExplanation,
+  PreferenceDelta,
   PreferenceViolation,
   TimetableSolution,
 } from '../proto/autotimetabler_pb';
 import { AutoTimetablerClient } from '../proto/autotimetabler_grpc_pb';
-import { getAuto } from './auto.service';
-import { autoDTO } from './dto/auto.dto';
+import { getAuto, getAutoExplanation } from './auto.service';
+import { autoDTO, ExplainChoiceDTO } from './dto/auto.dto';
 
 const request: autoDTO = {
   start: 9,
@@ -22,6 +26,12 @@ const request: autoDTO = {
       durations: [1],
     },
   ],
+};
+
+const explainRequest: ExplainChoiceDTO = {
+  ...request,
+  activity: 0,
+  option: 1,
 };
 
 describe('getAuto', () => {
@@ -81,6 +91,102 @@ describe('getAuto', () => {
     expect(response.alternatives[0].violations[0].code).toBe(
       'before_earliest_start',
     );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getAutoExplanation', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('serializes the explanation RPC response', async () => {
+    const reference = new TimetableSolution();
+    reference.setTimesList([118]);
+    reference.setOptionsList([0]);
+    reference.setOptimal(true);
+
+    const forced = new TimetableSolution();
+    forced.setTimesList([218]);
+    forced.setOptionsList([1]);
+    forced.setCostList([1]);
+
+    const delta = new PreferenceDelta();
+    delta.setCode('outside_selected_days');
+    delta.setPriority(3);
+    delta.setBefore(0);
+    delta.setAfter(1);
+    delta.setMessage('1 more meeting outside the selected weekdays');
+
+    const rpcResponse = new ChoiceExplanation();
+    rpcResponse.setStatus('worse');
+    rpcResponse.setReference(reference);
+    rpcResponse.setForced(forced);
+    rpcResponse.setDeltasList([delta]);
+    rpcResponse.setSummary(
+      'This class is feasible, but it has a worse preference rank.',
+    );
+
+    const close = jest
+      .spyOn(AutoTimetablerClient.prototype, 'close')
+      .mockImplementation(() => undefined);
+    jest
+      .spyOn(AutoTimetablerClient.prototype, 'explainChoice')
+      .mockImplementation((...args) => {
+        const rpcRequest = args[0];
+        const callback = args[
+          args.length - 1
+        ] as grpc.requestCallback<ChoiceExplanation>;
+        expect(rpcRequest.getActivity()).toBe(0);
+        expect(rpcRequest.getOption()).toBe(1);
+        expect(rpcRequest.getConstraints()?.getPeriodinfoList()).toHaveLength(
+          1,
+        );
+        callback(null, rpcResponse);
+        return {} as grpc.ClientUnaryCall;
+      });
+
+    const response = JSON.parse(
+      await getAutoExplanation(explainRequest, 'localhost:50051'),
+    ) as {
+      status: string;
+      reference: { options: number[] };
+      forced: { options: number[] };
+      deltas: { code: string }[];
+    };
+
+    expect(response.status).toBe('worse');
+    expect(response.reference.options).toEqual([0]);
+    expect(response.forced.options).toEqual([1]);
+    expect(response.deltas[0].code).toBe('outside_selected_days');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves invalid argument errors as HTTP 400', async () => {
+    const error = Object.assign(new Error('invalid option'), {
+      code: grpc.status.INVALID_ARGUMENT,
+      details: 'option must identify a class alternative for the activity',
+      metadata: new grpc.Metadata(),
+    });
+    const close = jest
+      .spyOn(AutoTimetablerClient.prototype, 'close')
+      .mockImplementation(() => undefined);
+    jest
+      .spyOn(AutoTimetablerClient.prototype, 'explainChoice')
+      .mockImplementation((...args) => {
+        const callback = args[
+          args.length - 1
+        ] as grpc.requestCallback<ChoiceExplanation>;
+        callback(error, null);
+        return {} as grpc.ClientUnaryCall;
+      });
+
+    const response = getAutoExplanation(explainRequest, 'localhost:50051');
+
+    await expect(response).rejects.toMatchObject({
+      message: error.details,
+      status: HttpStatus.BAD_REQUEST,
+    });
     expect(close).toHaveBeenCalledTimes(1);
   });
 });

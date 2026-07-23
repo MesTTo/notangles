@@ -12,6 +12,10 @@ interface IAutoTimetablerService
     autotimetabler_pb.TimetableConstraints,
     autotimetabler_pb.AutoTimetableResponse
   >;
+  explainChoice: grpc.MethodDefinition<
+    autotimetabler_pb.ExplainChoiceRequest,
+    autotimetabler_pb.ChoiceExplanation
+  >;
 }
 
 export const AutoTimetablerService: IAutoTimetablerService;
@@ -21,6 +25,10 @@ export interface IAutoTimetablerServer
   findBestTimetable: grpc.handleUnaryCall<
     autotimetabler_pb.TimetableConstraints,
     autotimetabler_pb.AutoTimetableResponse
+  >;
+  explainChoice: grpc.handleUnaryCall<
+    autotimetabler_pb.ExplainChoiceRequest,
+    autotimetabler_pb.ChoiceExplanation
   >;
 }
 
@@ -44,5 +52,20 @@ export class AutoTimetablerClient extends grpc.Client {
     metadata: grpc.Metadata | null,
     options: grpc.CallOptions | null,
     callback: grpc.requestCallback<autotimetabler_pb.AutoTimetableResponse>,
+  ): grpc.ClientUnaryCall;
+  explainChoice(
+    argument: autotimetabler_pb.ExplainChoiceRequest,
+    callback: grpc.requestCallback<autotimetabler_pb.ChoiceExplanation>,
+  ): grpc.ClientUnaryCall;
+  explainChoice(
+    argument: autotimetabler_pb.ExplainChoiceRequest,
+    metadataOrOptions: grpc.Metadata | grpc.CallOptions | null,
+    callback: grpc.requestCallback<autotimetabler_pb.ChoiceExplanation>,
+  ): grpc.ClientUnaryCall;
+  explainChoice(
+    argument: autotimetabler_pb.ExplainChoiceRequest,
+    metadata: grpc.Metadata | null,
+    options: grpc.CallOptions | null,
+    callback: grpc.requestCallback<autotimetabler_pb.ChoiceExplanation>,
   ): grpc.ClientUnaryCall;
 }
